@@ -2,6 +2,10 @@
 
 An interactive Streamlit app for the Fresh Analytics capstone. It explores three years of daily restaurant sales (2019–2021) and forecasts 2022 demand with Linear Regression, Random Forest and XGBoost.
 
+**Live app:** https://sales-forecasting-capstone.streamlit.app/
+
+![Overview page](docs/images/01_overview.png)
+
 ## What it answers
 
 | Brief | Where in the app |
@@ -41,6 +45,36 @@ The 2022 forecast from XGBoost totals about $2.65M, 10.6% more than 2021.
 
 Tree models can't predict values above anything they saw in training, so on a growing business they under-forecast. The app removes a fitted growth trend before training the tree models and adds it back to their predictions. This is the "trend adjustment" switch on the Forecasting page. Without it, the order flips: Linear Regression $720, Random Forest $732, XGBoost $805.
 
+## Screenshots
+
+**Forecasting:** model comparison on the hold-out window, actual vs predicted, and the 2022 forecast
+
+![Forecasting page](docs/images/05_forecasting.png)
+
+**Sales patterns:** overall trend, day of week, month of year, quarters
+
+![Sales patterns page](docs/images/03_sales_patterns.png)
+
+**Restaurants & menu:** restaurant comparison, popular items, volume vs revenue per day
+
+![Restaurants and menu page](docs/images/04_restaurants_menu.png)
+
+**Data & outliers:** structure, quality checks, outliers and the merged dataset
+
+![Data and outliers page](docs/images/02_data_outliers.png)
+
+## Notebooks (for submission)
+
+Run them in order. Each one is self-contained, and they are saved with their outputs.
+
+| Notebook | Covers |
+|---|---|
+| [notebooks/01_preliminary_analysis.ipynb](notebooks/01_preliminary_analysis.ipynb) | Import, shape and structure, quality checks, outliers, merge. Writes `data/merged/merged_sales.csv` |
+| [notebooks/02_exploratory_data_analysis.ipynb](notebooks/02_exploratory_data_analysis.ipynb) | EDA questions a–h, with charts and findings |
+| [notebooks/03_sales_forecasting.ipynb](notebooks/03_sales_forecasting.ipynb) | Features, 6-month hold-out, Linear Regression, Random Forest and XGBoost by RMSE, 2022 forecast. Writes `outputs/` |
+
+To run them yourself: `pip install -r requirements-dev.txt`, then open them in Jupyter or VS Code.
+
 ## Project layout
 
 ```
@@ -50,6 +84,9 @@ analysis.py             EDA tables and Plotly charts (no Streamlit code)
 models.py               features, models, hold-out evaluation, forecast (no Streamlit code)
 data/raw/               sales.csv, items.csv, restaurants.csv as delivered
 data/merged/            merged_sales.csv, the single dataset every chart and model reads
+notebooks/              the three submission notebooks, saved with outputs
+outputs/                forecast_2022_daily_revenue.csv and model_comparison.csv (from notebook 3)
+docs/images/            app screenshots
 tests/test_app.py       smoke test: every page renders, the models beat the baseline
 .streamlit/config.toml  theme
 ```
@@ -67,6 +104,8 @@ streamlit run app.py
 To run the smoke test: `python tests/test_app.py`
 
 ## Deploy to Streamlit Community Cloud
+
+The app is deployed at https://sales-forecasting-capstone.streamlit.app/ from the `main` branch. To deploy your own copy:
 
 1. Sign in at share.streamlit.io with GitHub and click **Create app**.
 2. Choose this repository, branch `main`, and main file `app.py`.

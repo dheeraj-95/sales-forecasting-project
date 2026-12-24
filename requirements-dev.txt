@@ -1,0 +1,5 @@
+# Running the notebooks and tests (not needed by the deployed app)
+-r requirements.txt
+matplotlib==3.11.2
+jupyter
+pytest

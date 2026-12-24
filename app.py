@@ -138,7 +138,8 @@ def page_preliminary():
     c[2].metric("Unmatched item or store ids", int(merged[["item_name", "store_name"]].isna().any(axis=1).sum()))
     if not same:
         st.warning("The saved merged file differs from a fresh merge of the raw files. Run `python data.py` to rebuild it.", icon="⚠️")
-    st.dataframe(merged[data.MERGED_COLUMNS].head(200), hide_index=True, width="stretch")
+    st.dataframe(merged[data.MERGED_COLUMNS].head(200), hide_index=True, width="stretch",
+                 column_config={"date": st.column_config.DateColumn(format="YYYY-MM-DD")})
     st.download_button("Download merged dataset (CSV)", merged[data.MERGED_COLUMNS].to_csv(index=False).encode(),
                        "merged_sales.csv", "text/csv")
 
@@ -172,7 +173,7 @@ def page_patterns():
     c2.markdown(
         f"- Highest: **{wd.idxmax()}**, lowest: **{wd.idxmin()}**.\n"
         f"- {top2.index[0]} and {top2.index[1]} average **{uplift:+.0%}** {label} vs the other five days.\n"
-        + (f"- {label.capitalize()} rise every day from Monday to Friday, then fall sharply on Sunday. "
+        + (f"- Daily {label} rises every day from Monday to Friday, then falls sharply on Sunday. "
            "Staffing and prep should follow the same curve." if rising else "")
     )
 
