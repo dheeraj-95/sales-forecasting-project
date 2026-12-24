@@ -13,7 +13,7 @@ An interactive Streamlit app for the Fresh Analytics capstone. It explores three
 | **Overview** | Headline numbers, key findings, the daily trend, month-by-month totals and sales by menu type |
 | **Sales patterns** | Trend over time, day of week, a weekday × month heatmap, month of year, growth vs the same month last year, quarters |
 | **Restaurants & menu** | Restaurant comparison, breakdowns by year, month and weekday, menu mix, most popular items, a price vs popularity map of every item, how concentrated sales are, volume vs money per day, most expensive items with calories |
-| **Data quality** | Structure of the source tables, quality checks, outliers, and the merged dataset |
+| **Data quality** | The dataset's columns and completeness, quality checks, outliers, and a preview |
 | **Demand forecast** | Model comparison on the last six months, actual vs predicted, the 2022 forecast, a monthly outlook and what drives each model |
 | **Method & notes** | How the data, features, models and evaluation work |
 
@@ -73,7 +73,7 @@ Neither change helps on its own ($807 and $739). Together they bring the error d
 
 ![Restaurants and menu page](docs/images/04_restaurants_menu.png)
 
-**Data quality:** structure, quality checks, outliers and the merged dataset
+**Data quality:** columns, quality checks, outliers and a preview of the dataset
 
 ![Data quality page](docs/images/02_data_outliers.png)
 
@@ -91,7 +91,7 @@ To run them yourself: `pip install -r requirements-dev.txt`, then open them in J
 
 ## Data
 
-The repository ships only **`data/merged/merged_sales.csv`**: one row per date and item, with date, item_id, price, item_count, item_name, kcal, store_id, store_name and revenue. It holds every column of the three original files, so the app rebuilds the source tables from it exactly for its data-quality page.
+The repository ships only **`data/merged/merged_sales.csv`**: one row per date and item, with date, item_id, price, item_count, item_name, kcal, store_id, store_name and revenue. Every page of the app and both modelling notebooks read only this file.
 
 To rebuild the merged file from the originals, put `sales.csv`, `items.csv` and `restaurants.csv` in `data/raw/` (git ignores that folder) and run `python -m fresh.data`.
 

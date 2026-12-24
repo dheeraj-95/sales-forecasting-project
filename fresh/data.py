@@ -19,34 +19,13 @@ DAY_ORDER = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday",
 MONTH_ORDER = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 
-def raw_available(raw_dir: Path = RAW_DIR) -> bool:
-    return all((raw_dir / f).exists() for f in ("sales.csv", "items.csv", "restaurants.csv"))
-
-
 def load_raw(raw_dir: Path = RAW_DIR) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """Return (sales, items, restaurants) with the delivered columns.
-
-    The repository only ships the merged dataset. It holds every column of the three
-    source files, so when data/raw/ is absent the source tables are rebuilt from it exactly.
-    """
-    if not raw_available(raw_dir):
-        return split_merged(pd.read_csv(MERGED_PATH, parse_dates=["date"]))
+    """Read the three original files. Only used to rebuild the merged dataset (python -m fresh.data);
+    the app and the repository work from the merged dataset alone."""
     sales = pd.read_csv(raw_dir / "sales.csv", parse_dates=["date"])
     items = pd.read_csv(raw_dir / "items.csv")
     restaurants = pd.read_csv(raw_dir / "restaurants.csv")
     sales["item_count"] = sales["item_count"].astype(int)
-    return sales, items, restaurants
-
-
-def split_merged(merged: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """Inverse of merge_datasets: recover sales, items and restaurants from the merged rows."""
-    sales = merged[["date", "item_id", "price", "item_count"]].reset_index(drop=True)
-    items = (merged.drop_duplicates("item_id")
-             [["item_id", "store_id", "item_name", "kcal", "price"]]
-             .rename(columns={"item_id": "id", "item_name": "name", "price": "cost"})
-             .sort_values("id").reset_index(drop=True))
-    restaurants = (merged.drop_duplicates("store_id")[["store_id", "store_name"]]
-                   .rename(columns={"store_id": "id", "store_name": "name"}).sort_values("id").reset_index(drop=True))
     return sales, items, restaurants
 
 
@@ -91,7 +70,7 @@ MENU_TYPES = ["Mains", "Desserts", "Drinks"]
 
 
 def menu_type(item_name: str) -> str:
-    """Group an item into Mains, Desserts or Drinks from its name (items.csv has no category column)."""
+    """Group an item into Mains, Desserts or Drinks from its name (the data has no category column)."""
     n = item_name.lower()
     words = re.findall(r"[a-z]+", n)
     has = lambda w: (w in n) if " " in w else (w in words)  # whole words, so "chocolate" is not "cola"
@@ -105,8 +84,8 @@ def menu_type(item_name: str) -> str:
 
 
 def load_merged(path: Path = MERGED_PATH) -> pd.DataFrame:
-    """The merged dataset every analysis and model reads from. Built from the raw files if missing."""
-    merged = build_merged_file(path=path) if not path.exists() else add_calendar(pd.read_csv(path, parse_dates=["date"]))
+    """The merged dataset every analysis and model reads from."""
+    merged = add_calendar(pd.read_csv(path, parse_dates=["date"]))
     merged["menu_type"] = pd.Categorical(merged["item_name"].map(menu_type), MENU_TYPES)
     return merged
 
@@ -117,34 +96,39 @@ if __name__ == "__main__":
 
 
 # ---------------------------------------------------------------- quality checks
-def structure_summary(sales: pd.DataFrame, items: pd.DataFrame, restaurants: pd.DataFrame) -> pd.DataFrame:
-    rows = []
-    for name, frame in [("sales.csv", sales), ("items.csv", items), ("restaurants.csv", restaurants)]:
-        rows.append({
-            "dataset": name,
-            "rows": len(frame),
-            "columns": frame.shape[1],
-            "column names": ", ".join(frame.columns),
-            "missing values": int(frame.isna().sum().sum()),
-            "duplicate rows": int(frame.duplicated().sum()),
-        })
-    return pd.DataFrame(rows)
+def column_summary(df: pd.DataFrame) -> pd.DataFrame:
+    """One row per column of the merged dataset: type, completeness, distinct values and an example."""
+    cols = MERGED_COLUMNS
+    return pd.DataFrame({
+        "column": cols,
+        "type": [str(df[c].dtype) for c in cols],
+        "non-null": [int(df[c].notna().sum()) for c in cols],
+        "missing": [int(df[c].isna().sum()) for c in cols],
+        "distinct values": [int(df[c].nunique()) for c in cols],
+        "example": [str(df[c].iloc[0].date() if c == "date" else df[c].iloc[0]) for c in cols],
+    })
 
 
-def quality_checks(sales: pd.DataFrame, items: pd.DataFrame) -> dict:
-    """Facts that decide how the data is cleaned (all computed, nothing assumed)."""
-    priced = sales.merge(items[["id", "cost"]], left_on="item_id", right_on="id")
-    full_days = pd.date_range(sales["date"].min(), sales["date"].max(), freq="D")
+def quality_checks(df: pd.DataFrame) -> dict:
+    """Facts about the merged dataset that decide how it is used (all computed, nothing assumed)."""
+    full_days = pd.date_range(df["date"].min(), df["date"].max(), freq="D")
+    items, days = df["item_id"].nunique(), df["date"].nunique()
     return {
-        "date_min": sales["date"].min(),
-        "date_max": sales["date"].max(),
-        "days": sales["date"].nunique(),
-        "missing_days": len(full_days.difference(sales["date"].unique())),
-        "duplicate_date_item": int(sales.duplicated(["date", "item_id"]).sum()),
-        "zero_share": float((sales["item_count"] == 0).mean()),
-        "negative_counts": int((sales["item_count"] < 0).sum()),
-        "price_mismatch": int((~np.isclose(priced["price"], priced["cost"])).sum()),
-        "unknown_items": int((~sales["item_id"].isin(items["id"])).sum()),
+        "date_min": df["date"].min(),
+        "date_max": df["date"].max(),
+        "days": days,
+        "missing_days": len(full_days.difference(df["date"].unique())),
+        "items": items,
+        "stores": df["store_id"].nunique(),
+        "rows": len(df),
+        "full_grid": len(df) == items * days,
+        "duplicate_date_item": int(df.duplicated(["date", "item_id"]).sum()),
+        "missing_values": int(df[MERGED_COLUMNS].isna().sum().sum()),
+        "zero_share": float((df["item_count"] == 0).mean()),
+        "negative_counts": int((df["item_count"] < 0).sum()),
+        "items_with_price_changes": int((df.groupby("item_id")["price"].nunique() > 1).sum()),
+        "items_in_several_stores": int((df.groupby("item_id")["store_id"].nunique() > 1).sum()),
+        "revenue_mismatch": int((~np.isclose(df["revenue"], df["price"] * df["item_count"])).sum()),
     }
 
 

@@ -263,12 +263,6 @@ def fig_volume_vs_money(df: pd.DataFrame) -> go.Figure:
 
 
 # ------------------------------------------------------------------ h. most expensive item
-def most_expensive_per_store(items: pd.DataFrame, restaurants: pd.DataFrame) -> pd.DataFrame:
-    it = items.merge(restaurants.rename(columns={"id": "store_id", "name": "store_name"}), on="store_id")
-    best = it.loc[it.groupby("store_name")["cost"].idxmax()].sort_values("cost", ascending=False)
-    return best.rename(columns={"name": "item_name", "cost": "price"}).set_index("store_name")[["item_name", "price", "kcal"]]
-
-
 # ------------------------------------------------------------------ extra views
 MENU_COLORS = {"Mains": SERIES[6], "Desserts": SERIES[7], "Drinks": SERIES[3]}
 BLUES = [[0, "#eef5fe"], [0.25, "#b6d5f8"], [0.5, "#6aabf1"], [0.75, "#2370cd"], [1, "#0e3d7e"]]

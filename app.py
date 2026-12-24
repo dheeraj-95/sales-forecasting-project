@@ -15,30 +15,29 @@ st.set_page_config(page_title="Fresh Analytics · Sales Forecasting", page_icon=
 # ------------------------------------------------------------------ cached data
 @st.cache_data(show_spinner="Loading sales data…")
 def load():
-    sales, items, restaurants = data.load_raw()   # raw files: only for the data-quality checks
-    merged = data.load_merged()                    # data/merged/merged_sales.csv: used by every analysis and model
-    return sales, items, restaurants, merged, data.daily_totals(merged)
+    merged = data.load_merged()   # data/merged/merged_sales.csv: the one dataset every page and model reads
+    return merged, data.daily_totals(merged)
 
 
 @st.cache_data(show_spinner="Training and scoring models on the last 6 months…")
 def run_evaluation(target: str, store: str | None, trend_adjust: bool):
-    series = models.daily_series(load()[3], target, store)
+    series = models.daily_series(load()[0], target, store)
     return series, models.evaluate(series, trend_adjust)
 
 
 @st.cache_data(show_spinner="Refitting on all history and forecasting next year…")
 def run_forecast(target: str, store: str | None, model_name: str, trend_adjust: bool) -> pd.Series:
-    return models.forecast(models.daily_series(load()[3], target, store), model_name, trend_adjust)
+    return models.forecast(models.daily_series(load()[0], target, store), model_name, trend_adjust)
 
 
 @st.cache_data(show_spinner="Measuring feature importance…")
 def run_importance(target: str, store: str | None, model_name: str, trend_adjust: bool):
-    return models.feature_importance(models.daily_series(load()[3], target, store), model_name, trend_adjust)
+    return models.feature_importance(models.daily_series(load()[0], target, store), model_name, trend_adjust)
 
 
 @st.cache_data(show_spinner="Reading the model's calendar effects…")
 def run_effects(target: str, store: str | None):
-    return models.calendar_effects(models.daily_series(load()[3], target, store))
+    return models.calendar_effects(models.daily_series(load()[0], target, store))
 
 
 def money(v: float) -> str:
@@ -50,7 +49,7 @@ def chart(fig, **kw):
         st.plotly_chart(fig, width="stretch", config={"displaylogo": False}, **kw)
 
 
-sales, items, restaurants, merged, daily_all = load()
+merged, daily_all = load()
 FIRST, LAST = merged["date"].min().date(), merged["date"].max().date()
 STORES = list(an.STORE_COLORS)
 
@@ -154,31 +153,44 @@ def page_overview():
 
 
 def page_data():
+    qc = data.quality_checks(merged)
     st.title("Data quality and preparation")
     st.caption("This page describes the full dataset, so the sidebar filters do not apply here.")
-    if not data.raw_available():
-        st.caption("The repository ships only the merged dataset. It contains every column of the three source files, "
-                   "so the source tables below are rebuilt from it exactly.")
 
-    st.subheader("Three source files")
-    st.dataframe(data.structure_summary(sales, items, restaurants), hide_index=True, width="stretch")
-    qc = data.quality_checks(sales, items)
+    st.subheader("The dataset")
+    st.markdown(
+        f"Every page and model reads one table, **`data/merged/merged_sales.csv`**: one row per item per day, with the "
+        f"item, its price and calories, the restaurant that sells it, and revenue = price × units. It covers "
+        f"**{qc['items']} menu items** at **{qc['stores']} restaurants** over **{qc['days']:,} days** "
+        f"({qc['date_min']:%d %b %Y} – {qc['date_max']:%d %b %Y})."
+    )
+    c = st.columns(4)
+    c[0].metric("Rows", f"{qc['rows']:,}")
+    c[1].metric("Columns", len(data.MERGED_COLUMNS))
+    c[2].metric("Menu items", qc["items"])
+    c[3].metric("Restaurants", qc["stores"])
+    st.dataframe(data.column_summary(merged), hide_index=True, width="stretch")
+
+    st.subheader("Quality checks")
     c = st.columns(4)
     c[0].metric("Days covered", f"{qc['days']:,}", f"{qc['missing_days']} missing", delta_color="off")
-    c[1].metric("Duplicate date × item rows", qc["duplicate_date_item"])
-    c[2].metric("Rows with zero units", f"{qc['zero_share']:.0%}")
-    c[3].metric("Price ≠ item cost", qc["price_mismatch"])
+    c[1].metric("Missing values", qc["missing_values"])
+    c[2].metric("Duplicate date × item rows", qc["duplicate_date_item"])
+    c[3].metric("Rows with zero units", f"{qc['zero_share']:.0%}")
+    c = st.columns(4)
+    c[0].metric("Negative unit counts", qc["negative_counts"])
+    c[1].metric("Items whose price changes", qc["items_with_price_changes"])
+    c[2].metric("Items sold in several restaurants", qc["items_in_several_stores"])
+    c[3].metric("Revenue ≠ price × units", qc["revenue_mismatch"])
+    grid = ("a complete grid: every item has exactly one row for every day" if qc["full_grid"]
+            else "not a complete item × day grid")
     st.info(
-        f"sales.csv is a complete grid: every one of the 100 items has a row for every day "
-        f"({qc['date_min']:%d %b %Y} – {qc['date_max']:%d %b %Y}), so {qc['zero_share']:.0%} of rows are days an item "
-        f"did not sell. Those zeros are real demand information and are kept. Sale price always equals the item's "
-        f"listed cost, and there are no nulls, negative counts or unknown item ids.",
+        f"The dataset is {grid}, so {qc['zero_share']:.0%} of rows are days an item did not sell. Those zeros are real "
+        f"demand information and are kept. Each item keeps one price for the whole period and belongs to one restaurant.",
         icon="ℹ️",
     )
-    with st.expander("Column types and descriptive statistics"):
-        for name, frame in [("sales", sales), ("items", items), ("restaurants", restaurants)]:
-            st.markdown(f"**{name}**")
-            st.dataframe(frame.describe(include="all").T, width="stretch")
+    with st.expander("Descriptive statistics"):
+        st.dataframe(merged[data.MERGED_COLUMNS].describe(include="all").T, width="stretch")
 
     st.subheader("Outliers")
     flagged = daily_all[daily_all["revenue_outlier"]]
@@ -202,23 +214,10 @@ def page_data():
     if len(seasonal):
         st.dataframe(seasonal[["date", "revenue", "item_count", "seasonal_z"]].round(2), hide_index=True)
 
-    st.subheader("Merged dataset")
-    st.markdown(
-        "The three files are joined into **one dataset, `data/merged/merged_sales.csv`**, which every chart and model in "
-        "this app reads from: sales ⟶ items on `item_id`, items ⟶ restaurants on `store_id`, plus revenue = price × item_count. "
-        "With the source files in `data/raw/`, `python -m fresh.data` rebuilds it."
-    )
-    fresh = data.merge_datasets(sales, items, restaurants)[data.MERGED_COLUMNS]
-    same = len(fresh) == len(merged) and fresh.reset_index(drop=True).equals(merged[data.MERGED_COLUMNS].reset_index(drop=True))
-    c = st.columns(3)
-    c[0].metric("Rows", f"{len(merged):,}", f"{len(merged) - len(sales):+,} vs sales.csv", delta_color="off")
-    c[1].metric("Columns", len(data.MERGED_COLUMNS))
-    c[2].metric("Unmatched item or store ids", int(merged[["item_name", "store_name"]].isna().any(axis=1).sum()))
-    if not same:
-        st.warning("The saved merged file differs from a fresh merge of the raw files. Run `python -m fresh.data` to rebuild it.", icon="⚠️")
+    st.subheader("Preview")
     st.dataframe(merged[data.MERGED_COLUMNS].head(200), hide_index=True, width="stretch",
                  column_config={"date": st.column_config.DateColumn(format="YYYY-MM-DD")})
-    st.download_button("Download merged dataset (CSV)", merged[data.MERGED_COLUMNS].to_csv(index=False).encode(),
+    st.download_button("Download the dataset (CSV)", merged[data.MERGED_COLUMNS].to_csv(index=False).encode(),
                        "merged_sales.csv", "text/csv")
 
 
@@ -476,8 +475,8 @@ def page_method():
     st.title("Method and notes")
     st.markdown(
         """
-**Data.** `sales.csv` (109,600 rows: 100 items × 1,096 days), `items.csv` (100 items) and `restaurants.csv` (6 restaurants),
-merged on `item_id` and `store_id`. Revenue = price × units. Menu type (mains, desserts, drinks) is grouped from item names.
+**Data.** `data/merged/merged_sales.csv`: 109,600 rows, one per item per day (100 items × 1,096 days), with date,
+item, price, units, calories, restaurant and revenue = price × units. Menu type (mains, desserts, drinks) is grouped from item names.
 
 **Target.** Daily totals (revenue or units) for all restaurants or for one restaurant. Days with no sales count as 0.
 
