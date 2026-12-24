@@ -1,0 +1,8 @@
+streamlit==1.69.0
+pandas==3.1.2
+numpy==2.5.5
+plotly==7.3.0
+# scikit-learn 1.7.2 and xgboost 2.1.4 are pinned on purpose: newer Windows builds are
+# blocked by Smart App Control on the dev machine; these load there and on Linux (Streamlit Cloud).
+scikit-learn==1.7.2
+xgboost==2.1.4
