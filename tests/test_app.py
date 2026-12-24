@@ -37,6 +37,36 @@ def test_pages_render():
         assert at.title, f"{page}: no title rendered"
 
 
+FILTER_CASES = [
+    {"f_stores": ["Fou Cher"]},
+    {"f_menu": ["Drinks"], "f_measure": "Units sold"},
+    {"f_preset": "2020"},
+    {"f_stores": ["Sweet Shack", "Beachfront Bar"], "f_menu": ["Desserts"]},
+    {"f_stores": []},
+]
+
+
+def render_with(page: str, state: dict) -> AppTest:
+    at = AppTest.from_string(HARNESS.format(root=str(ROOT), page=page), default_timeout=180)
+    at.run()
+    for key, value in state.items():
+        if key == "f_preset":
+            next(w for w in at.sidebar.button_group if w.key == key).set_value(value)
+        elif key == "f_measure":
+            next(w for w in at.sidebar.radio if w.key == key).set_value(value)
+        else:
+            next(w for w in at.sidebar.multiselect if w.key == key).set_value(value)
+    at.run()
+    return at
+
+
+def test_filters():
+    for state in FILTER_CASES:
+        for page in ["overview", "patterns", "restaurants"]:
+            at = render_with(page, state)
+            assert not at.exception, f"{page} {state}: {[e.message for e in at.exception]}"
+
+
 def test_models_beat_baseline():
     import sys
     sys.path.insert(0, str(ROOT))
@@ -54,5 +84,10 @@ if __name__ == "__main__":
         at = render(p)
         print(f"{p:12s} exceptions={[e.message[:300] for e in at.exception]} titles={[t.value for t in at.title]} "
               f"metrics={len(at.metric)} charts={len(at.get('plotly_chart'))}")
+    for state in FILTER_CASES:
+        for p in ["overview", "patterns", "restaurants"]:
+            at = render_with(p, state)
+            print(f"filters {state} {p:12s} exceptions={[e.message[:300] for e in at.exception]} "
+                  f"warnings={[w.value[:60] for w in at.warning]} charts={len(at.get('plotly_chart'))}")
     test_models_beat_baseline()
     print("model checks passed")

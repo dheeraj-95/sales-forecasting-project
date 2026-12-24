@@ -11,11 +11,11 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 from sklearn.base import BaseEstimator, RegressorMixin, clone
-from sklearn.compose import ColumnTransformer
+from sklearn.compose import ColumnTransformer, TransformedTargetRegressor
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.linear_model import LinearRegression
 from sklearn.pipeline import make_pipeline
-from sklearn.preprocessing import OneHotEncoder
+from sklearn.preprocessing import FunctionTransformer, OneHotEncoder
 from xgboost import XGBRegressor
 
 ORIGIN = pd.Timestamp("2019-01-01")
@@ -111,14 +111,25 @@ class TrendAdjusted(BaseEstimator, RegressorMixin):
         return self.base_.predict(X.drop(columns=TREND_FEATURES)) * self._growth(X["t"])
 
 
+def weekday_month(X: pd.DataFrame) -> pd.DataFrame:
+    """One combined category per (weekday, month) pair, e.g. 4_07 = Fridays in July."""
+    return (X["day_of_week"].astype(str) + "_" + X["month"].astype(str).str.zfill(2)).to_frame("weekday_month")
+
+
 def build_model(name: str, trend_adjust: bool = True, seed: int = 42):
     if name == "Linear Regression":
-        # One-hot weekday and month so a linear model can learn non-linear calendar shape.
+        # Multiplicative calendar model: log(1 + sales) = weekday-in-month effect + trend + yearly cycle.
+        # - One-hot weekday × month (84 cells) lets the weekly shape change through the year
+        #   (summer Fridays rise more than winter Mondays).
+        # - The log target makes every effect a percentage, so swings grow with the business,
+        #   and the linear trend in log space is steady percentage growth.
         pre = ColumnTransformer(
-            [("cal", OneHotEncoder(drop="first", handle_unknown="ignore"), ["day_of_week", "month"]),
-             ("num", "passthrough", ["t", "doy_sin", "doy_cos", "is_month_start", "is_month_end"])],
+            [("cal", make_pipeline(FunctionTransformer(weekday_month), OneHotEncoder(drop="first", handle_unknown="ignore")),
+              ["day_of_week", "month"]),
+             ("num", "passthrough", ["t", "doy_sin", "doy_cos"])],
         )
-        return make_pipeline(pre, LinearRegression())
+        return TransformedTargetRegressor(regressor=make_pipeline(pre, LinearRegression()),
+                                          func=np.log1p, inverse_func=np.expm1)
     if name == "Random Forest":
         base = RandomForestRegressor(n_estimators=400, min_samples_leaf=2, max_features=0.7, random_state=seed, n_jobs=-1)
     elif name == "XGBoost":
@@ -172,6 +183,35 @@ def evaluate(series: pd.Series, trend_adjust: bool = True, months: int = TEST_MO
     scores = pd.DataFrame(rows).sort_values("RMSE").reset_index(drop=True)
     best = scores.loc[scores["Model"].isin(MODEL_NAMES), "Model"].iloc[0]
     return Evaluation(scores, preds, test_start, best)
+
+
+def feature_importance(series: pd.Series, model_name: str, trend_adjust: bool = True,
+                       months: int = TEST_MONTHS) -> pd.Series | None:
+    """Importance of each calendar feature for a tree model trained on the training window (None for Linear Regression)."""
+    if model_name == "Linear Regression":
+        return None
+    X = make_features(series.index)
+    train = series.index < split_last_months(series, months)
+    model = build_model(model_name, trend_adjust).fit(X[train], series[train])
+    fitted = model.base_ if isinstance(model, TrendAdjusted) else model
+    cols = [c for c in FEATURES if not (trend_adjust and c in TREND_FEATURES)]
+    imp = pd.Series(fitted.feature_importances_, index=cols)
+    return imp / imp.sum()
+
+
+def calendar_effects(series: pd.Series, months: int = TEST_MONTHS) -> pd.DataFrame:
+    """What the Linear Regression learned: expected sales for each weekday in each month, as % of an average day.
+
+    Predicts every day of the last training year with the model fitted on the training window, then
+    averages by weekday and month, so trend and yearly cycle are included at that year's level.
+    """
+    X = make_features(series.index)
+    train = series.index < split_last_months(series, months)
+    model = build_model("Linear Regression").fit(X[train], series[train])
+    ref = pd.date_range(f"{series.index[train].max().year - 1}-01-01", periods=365, freq="D")
+    pred = pd.Series(model.predict(make_features(ref)), index=ref)
+    t = pred.groupby([ref.day_of_week, ref.month]).mean().unstack()
+    return t / pred.mean() * 100
 
 
 def forecast(series: pd.Series, model_name: str, trend_adjust: bool = True, horizon_days: int | None = None) -> pd.Series:

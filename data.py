@@ -4,6 +4,7 @@ No Streamlit imports here, so the same code runs in the app, the notebook and te
 """
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import numpy as np
@@ -17,12 +18,34 @@ DAY_ORDER = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday",
 MONTH_ORDER = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 
+def raw_available(raw_dir: Path = RAW_DIR) -> bool:
+    return all((raw_dir / f).exists() for f in ("sales.csv", "items.csv", "restaurants.csv"))
+
+
 def load_raw(raw_dir: Path = RAW_DIR) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """Return (sales, items, restaurants) exactly as delivered, with typed columns."""
+    """Return (sales, items, restaurants) with the delivered columns.
+
+    The repository only ships the merged dataset. It holds every column of the three
+    source files, so when data/raw/ is absent the source tables are rebuilt from it exactly.
+    """
+    if not raw_available(raw_dir):
+        return split_merged(pd.read_csv(MERGED_PATH, parse_dates=["date"]))
     sales = pd.read_csv(raw_dir / "sales.csv", parse_dates=["date"])
     items = pd.read_csv(raw_dir / "items.csv")
     restaurants = pd.read_csv(raw_dir / "restaurants.csv")
     sales["item_count"] = sales["item_count"].astype(int)
+    return sales, items, restaurants
+
+
+def split_merged(merged: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """Inverse of merge_datasets: recover sales, items and restaurants from the merged rows."""
+    sales = merged[["date", "item_id", "price", "item_count"]].reset_index(drop=True)
+    items = (merged.drop_duplicates("item_id")
+             [["item_id", "store_id", "item_name", "kcal", "price"]]
+             .rename(columns={"item_id": "id", "item_name": "name", "price": "cost"})
+             .sort_values("id").reset_index(drop=True))
+    restaurants = (merged.drop_duplicates("store_id")[["store_id", "store_name"]]
+                   .rename(columns={"store_id": "id", "store_name": "name"}).sort_values("id").reset_index(drop=True))
     return sales, items, restaurants
 
 
@@ -60,12 +83,31 @@ def build_merged_file(raw_dir: Path = RAW_DIR, path: Path = MERGED_PATH) -> pd.D
     return merged
 
 
+DRINK_WORDS = ("cocktail", "juice", "soft drink", "smoothy", "slushy", "martini", "margarita", "cola")
+MAIN_WORDS = ("fish", "lamb", "mutton", "pork", "beef", "steak", "salmon", "cod", "trout", "pike", "halibut",
+              "sea bass", "oyster", "hamburger", "meal", "dinner", "lunch", "entree", "plate")
+MENU_TYPES = ["Mains", "Desserts", "Drinks"]
+
+
+def menu_type(item_name: str) -> str:
+    """Group an item into Mains, Desserts or Drinks from its name (items.csv has no category column)."""
+    n = item_name.lower()
+    words = re.findall(r"[a-z]+", n)
+    has = lambda w: (w in n) if " " in w else (w in words)  # whole words, so "chocolate" is not "cola"
+    if any(has(w) for w in DRINK_WORDS):
+        return "Drinks"
+    if any(has(w) for w in MAIN_WORDS):
+        return "Mains"
+    if "cake" in n:
+        return "Desserts"
+    return "Mains"
+
+
 def load_merged(path: Path = MERGED_PATH) -> pd.DataFrame:
     """The merged dataset every analysis and model reads from. Built from the raw files if missing."""
-    if not path.exists():
-        return build_merged_file(path=path)
-    merged = pd.read_csv(path, parse_dates=["date"])
-    return add_calendar(merged)
+    merged = build_merged_file(path=path) if not path.exists() else add_calendar(pd.read_csv(path, parse_dates=["date"]))
+    merged["menu_type"] = pd.Categorical(merged["item_name"].map(menu_type), MENU_TYPES)
+    return merged
 
 
 if __name__ == "__main__":
