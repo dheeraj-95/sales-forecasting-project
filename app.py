@@ -6,9 +6,8 @@ import datetime as dt
 import pandas as pd
 import streamlit as st
 
-import analysis as an
-import data
-import models
+from fresh import analysis as an
+from fresh import data, models
 
 st.set_page_config(page_title="Fresh Analytics · Sales Forecasting", page_icon="📈", layout="wide")
 
@@ -207,7 +206,7 @@ def page_data():
     st.markdown(
         "The three files are joined into **one dataset, `data/merged/merged_sales.csv`**, which every chart and model in "
         "this app reads from: sales ⟶ items on `item_id`, items ⟶ restaurants on `store_id`, plus revenue = price × item_count. "
-        "With the source files in `data/raw/`, `python data.py` rebuilds it."
+        "With the source files in `data/raw/`, `python -m fresh.data` rebuilds it."
     )
     fresh = data.merge_datasets(sales, items, restaurants)[data.MERGED_COLUMNS]
     same = len(fresh) == len(merged) and fresh.reset_index(drop=True).equals(merged[data.MERGED_COLUMNS].reset_index(drop=True))
@@ -216,7 +215,7 @@ def page_data():
     c[1].metric("Columns", len(data.MERGED_COLUMNS))
     c[2].metric("Unmatched item or store ids", int(merged[["item_name", "store_name"]].isna().any(axis=1).sum()))
     if not same:
-        st.warning("The saved merged file differs from a fresh merge of the raw files. Run `python data.py` to rebuild it.", icon="⚠️")
+        st.warning("The saved merged file differs from a fresh merge of the raw files. Run `python -m fresh.data` to rebuild it.", icon="⚠️")
     st.dataframe(merged[data.MERGED_COLUMNS].head(200), hide_index=True, width="stretch",
                  column_config={"date": st.column_config.DateColumn(format="YYYY-MM-DD")})
     st.download_button("Download merged dataset (CSV)", merged[data.MERGED_COLUMNS].to_csv(index=False).encode(),

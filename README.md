@@ -93,15 +93,15 @@ To run them yourself: `pip install -r requirements-dev.txt`, then open them in J
 
 The repository ships only **`data/merged/merged_sales.csv`**: one row per date and item, with date, item_id, price, item_count, item_name, kcal, store_id, store_name and revenue. It holds every column of the three original files, so the app rebuilds the source tables from it exactly for its data-quality page.
 
-To rebuild the merged file from the originals, put `sales.csv`, `items.csv` and `restaurants.csv` in `data/raw/` (git ignores that folder) and run `python data.py`.
+To rebuild the merged file from the originals, put `sales.csv`, `items.csv` and `restaurants.csv` in `data/raw/` (git ignores that folder) and run `python -m fresh.data`.
 
 ## Project layout
 
 ```
 app.py                  Streamlit UI (six pages via st.navigation, sidebar filters)
-data.py                 load, check and merge the data; menu types; `python data.py` rebuilds the merged file
-analysis.py             EDA tables and Plotly charts (no Streamlit code)
-models.py               features, models, hold-out evaluation, forecast (no Streamlit code)
+fresh/data.py           load, check and merge the data; menu types; `python -m fresh.data` rebuilds the merged file
+fresh/analysis.py       EDA tables and Plotly charts (no Streamlit code)
+fresh/models.py         features, models, hold-out evaluation, forecast (no Streamlit code)
 data/merged/            merged_sales.csv, the single dataset every chart and model reads
 notebooks/              the three submission notebooks, saved with outputs
 outputs/                forecast_2022_daily_revenue.csv and model_comparison.csv (from notebook 3)

@@ -70,7 +70,7 @@ def test_filters():
 def test_models_beat_baseline():
     import sys
     sys.path.insert(0, str(ROOT))
-    import data, models
+    from fresh import data, models
     ev = models.evaluate(models.daily_series(data.load_merged()))
     scores = ev.scores.set_index("Model")["RMSE"]
     assert ev.test_start.strftime("%Y-%m-%d") == "2021-07-01"

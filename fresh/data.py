@@ -10,8 +10,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-RAW_DIR = Path(__file__).resolve().parent / "data" / "raw"
-MERGED_PATH = Path(__file__).resolve().parent / "data" / "merged" / "merged_sales.csv"
+ROOT = Path(__file__).resolve().parents[1]
+RAW_DIR = ROOT / "data" / "raw"
+MERGED_PATH = ROOT / "data" / "merged" / "merged_sales.csv"
 MERGED_COLUMNS = ["date", "item_id", "price", "item_count", "item_name", "kcal", "store_id", "store_name", "revenue"]
 
 DAY_ORDER = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]

@@ -6,7 +6,7 @@ import plotly.graph_objects as go
 import plotly.io as pio
 from plotly.subplots import make_subplots
 
-from data import DAY_ORDER, MONTH_ORDER
+from .data import DAY_ORDER, MONTH_ORDER
 
 # ------------------------------------------------------------------ visual system
 INK, INK_2, GRID, AXIS, SURFACE = "#191919", "#666666", "#e7e7e7", "#c2c2c2", "#ffffff"
